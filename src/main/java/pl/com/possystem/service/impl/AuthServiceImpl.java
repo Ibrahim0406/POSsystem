@@ -3,8 +3,6 @@ package pl.com.possystem.service.impl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -27,10 +25,9 @@ import pl.com.possystem.payload.response.AuthResponse;
 import pl.com.possystem.repository.StoreRepository;
 import pl.com.possystem.repository.UserRepository;
 import pl.com.possystem.service.AuthService;
+import pl.com.possystem.service.AccountLifecycleService;
 
 import java.time.LocalDateTime;
-import java.util.Collection;
-import java.util.List;
 import java.util.Locale;
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
@@ -47,6 +44,7 @@ public class AuthServiceImpl implements AuthService {
 
     private final CustomUserImplementation customUserImplementation;
     private final StoreRepository storeRepository;
+    private final AccountLifecycleService accountLifecycleService;
 
 
 
@@ -107,8 +105,8 @@ public class AuthServiceImpl implements AuthService {
         newUser.setPassword(passwordEncoder.encode(password));
         newUser.setRole(UserRole.ROLE_STORE_ADMIN);
         newUser.setStatus(AccountStatus.ACTIVE);
+        newUser.setEmailVerified(false);
         newUser.setPhone(registration.getOwnerPhone() == null ? null : registration.getOwnerPhone().trim());
-        newUser.setLastLogin(LocalDateTime.now());
         newUser.setCreatedAt(LocalDateTime.now());
         newUser.setUpdatedAt(LocalDateTime.now());
 
@@ -123,20 +121,13 @@ public class AuthServiceImpl implements AuthService {
         Store savedStore = storeRepository.save(store);
         savedUser.setStore(savedStore);
         savedUser = userRepository.save(savedUser);
-
-        Authentication authentication = new UsernamePasswordAuthenticationToken(
-                savedUser.getEmail(), password,
-                List.of(new SimpleGrantedAuthority(savedUser.getRole().name())));
-
-        SecurityContextHolder.getContext().setAuthentication(authentication);
-
-        String jwt = jwtProvider.generateToken(authentication);
+        accountLifecycleService.sendEmailVerification(savedUser);
 
         AuthResponse authResponse = new AuthResponse();
-        authResponse.setJwt(jwt);
-        authResponse.setMessage("Registration successful. Your store is pending platform approval.");
+        authResponse.setMessage("Registration successful. Confirm your email address to continue.");
         authResponse.setUser(UserMapper.toDTO(savedUser));
         authResponse.setStoreStatus(savedStore.getStatus());
+        authResponse.setEmailVerificationRequired(true);
 
         return authResponse;
     }
@@ -148,15 +139,21 @@ public class AuthServiceImpl implements AuthService {
         String password = userDto.getPassword();
         
         Authentication authentication = authenticate(email, password);
+
+        User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT));
+        Store store = user.getStore() != null
+                ? user.getStore()
+                : user.getBranch() == null ? null : user.getBranch().getStore();
+        if (store == null && user.getRole() == UserRole.ROLE_STORE_ADMIN) {
+            store = storeRepository.findByStoreAdminId(user.getId());
+        }
+        if (store != null && (store.getStatus() == StoreStatus.BLOCKED
+                || store.getStatus() == StoreStatus.SUSPENDED)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This store is unavailable");
+        }
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
-        Collection<? extends GrantedAuthority> authorities = authentication.getAuthorities();
-
-        String role = authorities.iterator().next().getAuthority();
-
-        String jwt = jwtProvider.generateToken(authentication);
-
-        User user = userRepository.findByEmail(email);
+        String jwt = jwtProvider.generateToken(authentication, user.getCredentialVersion());
 
         user.setLastLogin(LocalDateTime.now());
 
@@ -166,6 +163,7 @@ public class AuthServiceImpl implements AuthService {
         authResponse.setJwt(jwt);
         authResponse.setMessage("User logged in successfully");
         authResponse.setUser(UserMapper.toDTO(user));
+        authResponse.setEmailVerificationRequired(false);
         if (user.getStore() != null) {
             authResponse.setStoreStatus(user.getStore().getStatus());
         }
@@ -175,19 +173,31 @@ public class AuthServiceImpl implements AuthService {
 
     private Authentication authenticate(String email, String password) throws UserException {
 
+        if (email == null || password == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email and password are required");
+        }
+        email = email.trim().toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmail(email);
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
+        }
         UserDetails userDetails = customUserImplementation.loadUserByUsername(email);
 
         if (userDetails == null) {
 
-            throw new UserException("User not found with email: " + email);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 
         if (!userDetails.isEnabled()) {
-            throw new UserException("This account is disabled");
+            String message = user != null && !user.isEmailVerified()
+                    ? "Confirm your email address before signing in"
+                    : "This account is disabled";
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, message);
         }
 
         if( !passwordEncoder.matches(password, userDetails.getPassword())) {
-            throw new UserException("Invalid password");
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 
         return new UsernamePasswordAuthenticationToken(userDetails.getUsername(), null, userDetails.getAuthorities());

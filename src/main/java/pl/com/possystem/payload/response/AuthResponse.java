@@ -15,4 +15,6 @@ public class AuthResponse {
     private UserDTO user;
 
     private StoreStatus storeStatus;
+
+    private boolean emailVerificationRequired;
 }

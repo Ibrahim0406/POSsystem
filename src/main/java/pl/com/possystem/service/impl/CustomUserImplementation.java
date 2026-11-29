@@ -40,7 +40,7 @@ public class CustomUserImplementation implements UserDetailsService {
         return new org.springframework.security.core.userdetails.User(
                 user.getEmail(),
                 user.getPassword(),
-                user.getStatus() != AccountStatus.DISABLED,
+                user.getStatus() == AccountStatus.ACTIVE && user.isEmailVerified(),
                 true,
                 true,
                 true,

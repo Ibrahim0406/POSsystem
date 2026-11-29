@@ -8,7 +8,6 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -18,8 +17,11 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 import org.springframework.stereotype.Component;
 import pl.com.possystem.domain.AccountStatus;
+import pl.com.possystem.domain.StoreStatus;
+import pl.com.possystem.domain.UserRole;
 import pl.com.possystem.entity.User;
 import pl.com.possystem.repository.UserRepository;
+import pl.com.possystem.repository.StoreRepository;
 
 import javax.crypto.SecretKey;
 import java.io.IOException;
@@ -30,10 +32,15 @@ public class JWTValidator extends OncePerRequestFilter {
 
     private final SecretKey key;
     private final UserRepository userRepository;
+    private final StoreRepository storeRepository;
 
-    public JWTValidator(@Value("${jwt.secret}") String jwtSecret, UserRepository userRepository) {
+    public JWTValidator(
+            @Value("${jwt.secret}") String jwtSecret,
+            UserRepository userRepository,
+            StoreRepository storeRepository) {
         this.key = Keys.hmacShaKeyFor(jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         this.userRepository = userRepository;
+        this.storeRepository = storeRepository;
     }
 
     @Override
@@ -54,9 +61,29 @@ public class JWTValidator extends OncePerRequestFilter {
                         .getPayload();
 
                 String email = String.valueOf(claims.get("email"));
-                User user = userRepository.findByEmail(email);
-                if (user == null || user.getStatus() == AccountStatus.DISABLED) {
-                    throw new BadCredentialsException("Account is unavailable");
+                User user = userRepository.findWithTenantByEmail(email);
+                if (user == null || user.getStatus() != AccountStatus.ACTIVE || !user.isEmailVerified()) {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Account is unavailable");
+                    return;
+                }
+                Object tokenVersion = claims.get("credentialVersion");
+                int credentialVersion = tokenVersion instanceof Number number ? number.intValue() : 0;
+                if (credentialVersion != user.getCredentialVersion()) {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token is no longer valid");
+                    return;
+                }
+                if (user.getRole() != UserRole.ROLE_ADMIN) {
+                    var store = user.getStore() != null
+                            ? user.getStore()
+                            : user.getBranch() == null ? null : user.getBranch().getStore();
+                    if (store == null && user.getRole() == UserRole.ROLE_STORE_ADMIN) {
+                        store = storeRepository.findByStoreAdminId(user.getId());
+                    }
+                    if (store != null && (store.getStatus() == StoreStatus.BLOCKED
+                            || store.getStatus() == StoreStatus.SUSPENDED)) {
+                        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Store is unavailable");
+                        return;
+                    }
                 }
                 GrantedAuthority authority = new SimpleGrantedAuthority(user.getRole().name());
                 Authentication auth = new UsernamePasswordAuthenticationToken(
@@ -64,8 +91,12 @@ public class JWTValidator extends OncePerRequestFilter {
 
                 SecurityContextHolder.getContext().setAuthentication(auth);
 
-            }catch(Exception e){
-                throw new BadCredentialsException("Invalid token");
+            } catch (Exception exception) {
+                SecurityContextHolder.clearContext();
+                if (!response.isCommitted()) {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Invalid token");
+                }
+                return;
             }
         }
 
