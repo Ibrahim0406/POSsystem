@@ -46,6 +46,12 @@ public class User {
     @Enumerated(EnumType.STRING)
     private AccountStatus status = AccountStatus.ACTIVE;
 
+    @Column(nullable = false)
+    private boolean emailVerified = true;
+
+    @Column(nullable = false)
+    private int credentialVersion;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

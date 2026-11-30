@@ -26,8 +26,10 @@ public class JWTProvider {
     }
 
     public String generateToken(Authentication authentication) {
+        return generateToken(authentication, 0);
+    }
 
-
+    public String generateToken(Authentication authentication, int credentialVersion) {
         Collection<? extends GrantedAuthority> authorities = authentication.getAuthorities();
 
         String roles = populateAuthorities(authorities);
@@ -37,6 +39,7 @@ public class JWTProvider {
                 .expiration(new Date(new Date().getTime() + 8640000))
                 .claim("email", authentication.getName())
                 .claim("authorities", roles)
+                .claim("credentialVersion", credentialVersion)
                 .signWith(key)
                 .compact();
     }

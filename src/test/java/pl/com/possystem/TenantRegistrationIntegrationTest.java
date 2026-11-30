@@ -6,8 +6,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,9 +21,17 @@ import pl.com.possystem.entity.User;
 import pl.com.possystem.repository.StoreRepository;
 import pl.com.possystem.repository.UserRepository;
 
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.atLeastOnce;
+import org.mockito.ArgumentCaptor;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -37,6 +48,7 @@ class TenantRegistrationIntegrationTest {
     @Autowired private JWTProvider jwtProvider;
     @Autowired private UserRepository userRepository;
     @Autowired private StoreRepository storeRepository;
+    @MockitoBean private JavaMailSender mailSender;
 
     @Test
     void signupCreatesPendingTenantAndStoreAdminUntilPlatformApproval() throws Exception {
@@ -60,12 +72,40 @@ class TenantRegistrationIntegrationTest {
                 .getResponse()
                 .getContentAsString();
 
-        String jwt = JsonPath.read(response, "$.jwt");
+        assertEquals(true, JsonPath.read(response, "$.emailVerificationRequired"));
+        assertNull(JsonPath.read(response, "$.jwt"));
         User owner = userRepository.findByEmail("owner@example.test");
         assertEquals(UserRole.ROLE_STORE_ADMIN, owner.getRole());
         assertEquals("New Test Store", owner.getStore().getBrand());
         assertEquals(owner.getId(), owner.getStore().getStoreAdmin().getId());
+        assertFalse(owner.isEmailVerified());
         assertEquals(1, storeRepository.count());
+
+        mockMvc.perform(post("/auth/signin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"owner@example.test","password":"a-secure-test-password"}
+                                """))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/auth/confirm-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"%s"}
+                                """.formatted(lastTokenSent())))
+                .andExpect(status().isOk());
+        assertTrue(userRepository.findByEmail("owner@example.test").isEmailVerified());
+
+        String loginResponse = mockMvc.perform(post("/auth/signin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"owner@example.test","password":"a-secure-test-password"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String jwt = JsonPath.read(loginResponse, "$.jwt");
 
         mockMvc.perform(get("/api/products/{storeId}", owner.getStore().getId())
                         .header("Authorization", "Bearer " + jwt))
@@ -101,6 +141,90 @@ class TenantRegistrationIntegrationTest {
         mockMvc.perform(get("/api/products/{storeId}", owner.getStore().getId())
                         .header("Authorization", "Bearer " + jwt))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(put("/api/store/moderate/{id}", owner.getStore().getId())
+                        .param("status", "SUSPENDED")
+                        .header("Authorization", "Bearer " + adminJwt))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/products/{storeId}", owner.getStore().getId())
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/auth/signin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"owner@example.test","password":"a-secure-test-password"}
+                                """))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void passwordResetUsesSingleUseTokenAndChangesPassword() throws Exception {
+        mockMvc.perform(post("/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "ownerFullName":"Reset Owner",
+                                  "ownerEmail":"reset-owner@example.test",
+                                  "ownerPassword":"old-test-password",
+                                  "storeBrand":"Reset Store"
+                                }
+                                """))
+                .andExpect(status().isCreated());
+
+        String verificationToken = lastTokenSent();
+        mockMvc.perform(post("/auth/confirm-email")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"%s"}
+                                """.formatted(verificationToken)))
+                .andExpect(status().isOk());
+
+        String oldSessionResponse = mockMvc.perform(post("/auth/signin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"reset-owner@example.test","password":"old-test-password"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String oldJwt = JsonPath.read(oldSessionResponse, "$.jwt");
+
+        mockMvc.perform(post("/auth/password-reset/request")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"reset-owner@example.test"}
+                                """))
+                .andExpect(status().isOk());
+        String resetToken = lastTokenSent();
+
+        mockMvc.perform(post("/auth/password-reset/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"%s","newPassword":"new-test-password"}
+                                """.formatted(resetToken)))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/auth/password-reset/confirm")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"token":"%s","newPassword":"another-test-password"}
+                                """.formatted(resetToken)))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/store/admin")
+                        .header("Authorization", "Bearer " + oldJwt))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/auth/signin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"reset-owner@example.test","password":"old-test-password"}
+                                """))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/auth/signin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"reset-owner@example.test","password":"new-test-password"}
+                                """))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -121,5 +245,17 @@ class TenantRegistrationIntegrationTest {
 
         assertEquals(1, userRepository.count());
         assertEquals(1, storeRepository.count());
+    }
+
+    private String lastTokenSent() {
+        ArgumentCaptor<SimpleMailMessage> messageCaptor = ArgumentCaptor.forClass(SimpleMailMessage.class);
+        verify(mailSender, atLeastOnce()).send(messageCaptor.capture());
+        List<SimpleMailMessage> messages = messageCaptor.getAllValues();
+        Matcher matcher = Pattern.compile("token=([A-Za-z0-9_-]+)")
+                .matcher(messages.get(messages.size() - 1).getText());
+        if (!matcher.find()) {
+            throw new AssertionError("Email did not contain an account action token");
+        }
+        return matcher.group(1);
     }
 }
