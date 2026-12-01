@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 import pl.com.possystem.payload.dto.AccountTokenRequest;
 import pl.com.possystem.payload.dto.EmailRequest;
 import pl.com.possystem.payload.dto.PasswordResetRequest;
+import pl.com.possystem.payload.dto.RefreshTokenRequest;
 import pl.com.possystem.exception.UserException;
 import pl.com.possystem.payload.dto.TenantRegistrationRequest;
 import pl.com.possystem.payload.dto.UserDTO;
@@ -38,6 +39,17 @@ public class AuthController {
     @PostMapping("/signin")
     public ResponseEntity<AuthResponse> loginHandler(@RequestBody UserDTO userDto) throws UserException {
         return ResponseEntity.ok(authService.login(userDto));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<AuthResponse> refresh(@RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(authService.refresh(request == null ? null : request.getRefreshToken()));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Map<String, String>> logout(@RequestBody(required = false) RefreshTokenRequest request) {
+        authService.logout(request == null ? null : request.getRefreshToken());
+        return ResponseEntity.ok(Map.of("message", "Session logged out"));
     }
 
     @PostMapping("/confirm-email")

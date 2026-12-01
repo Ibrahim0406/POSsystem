@@ -1,8 +1,10 @@
 package pl.com.possystem.service.impl;
 
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -17,6 +19,7 @@ import pl.com.possystem.domain.StoreStatus;
 import pl.com.possystem.entity.Store;
 import pl.com.possystem.entity.StoreContact;
 import pl.com.possystem.entity.User;
+import pl.com.possystem.entity.AuthSession;
 import pl.com.possystem.exception.UserException;
 import pl.com.possystem.mapper.UserMapper;
 import pl.com.possystem.payload.dto.TenantRegistrationRequest;
@@ -24,17 +27,27 @@ import pl.com.possystem.payload.dto.UserDTO;
 import pl.com.possystem.payload.response.AuthResponse;
 import pl.com.possystem.repository.StoreRepository;
 import pl.com.possystem.repository.UserRepository;
+import pl.com.possystem.repository.AuthSessionRepository;
 import pl.com.possystem.service.AuthService;
 import pl.com.possystem.service.AccountLifecycleService;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
+
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final UserRepository userRepository;
 
@@ -45,6 +58,10 @@ public class AuthServiceImpl implements AuthService {
     private final CustomUserImplementation customUserImplementation;
     private final StoreRepository storeRepository;
     private final AccountLifecycleService accountLifecycleService;
+    private final AuthSessionRepository authSessionRepository;
+
+    @Value("${jwt.refresh-token-validity-days:14}")
+    private long refreshTokenValidityDays;
 
 
 
@@ -141,34 +158,138 @@ public class AuthServiceImpl implements AuthService {
         Authentication authentication = authenticate(email, password);
 
         User user = userRepository.findByEmail(email.trim().toLowerCase(Locale.ROOT));
-        Store store = user.getStore() != null
-                ? user.getStore()
-                : user.getBranch() == null ? null : user.getBranch().getStore();
-        if (store == null && user.getRole() == UserRole.ROLE_STORE_ADMIN) {
-            store = storeRepository.findByStoreAdminId(user.getId());
-        }
+        Store store = getUserStore(user);
         if (store != null && (store.getStatus() == StoreStatus.BLOCKED
                 || store.getStatus() == StoreStatus.SUSPENDED)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This store is unavailable");
         }
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
-        String jwt = jwtProvider.generateToken(authentication, user.getCredentialVersion());
-
         user.setLastLogin(LocalDateTime.now());
-
         userRepository.save(user);
 
-        AuthResponse authResponse = new AuthResponse();
-        authResponse.setJwt(jwt);
-        authResponse.setMessage("User logged in successfully");
-        authResponse.setUser(UserMapper.toDTO(user));
-        authResponse.setEmailVerificationRequired(false);
-        if (user.getStore() != null) {
-            authResponse.setStoreStatus(user.getStore().getStatus());
+        return createSessionResponse(user, authentication, "User logged in successfully");
+    }
+
+    @Override
+    @Transactional
+    public AuthResponse refresh(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            throw invalidRefreshToken();
         }
 
-        return authResponse;
+        AuthSession session = authSessionRepository
+                .findByRefreshTokenHashForUpdate(hashToken(rawRefreshToken))
+                .orElseThrow(this::invalidRefreshToken);
+        LocalDateTime now = LocalDateTime.now();
+        if (session.getRevokedAt() != null || !session.getExpiresAt().isAfter(now)) {
+            throw invalidRefreshToken();
+        }
+
+        User user = session.getUser();
+        if (user.getStatus() != AccountStatus.ACTIVE || !user.isEmailVerified()
+                || user.getCredentialVersion() != session.getCredentialVersion()) {
+            throw invalidRefreshToken();
+        }
+        Store store = getUserStore(user);
+        if (store != null && (store.getStatus() == StoreStatus.BLOCKED
+                || store.getStatus() == StoreStatus.SUSPENDED)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This store is unavailable");
+        }
+
+        String rotatedRefreshToken = newRefreshToken();
+        session.setRefreshTokenHash(hashToken(rotatedRefreshToken));
+        authSessionRepository.save(session);
+
+        Authentication authentication = new UsernamePasswordAuthenticationToken(
+                user.getEmail(), null, List.of(new SimpleGrantedAuthority(user.getRole().name())));
+        return createAuthResponse(user, store, authentication, session, rotatedRefreshToken,
+                "Token refreshed successfully");
+    }
+
+    @Override
+    @Transactional
+    public void logout(String rawRefreshToken) {
+        if (rawRefreshToken == null || rawRefreshToken.isBlank()) {
+            return;
+        }
+        authSessionRepository.findByRefreshTokenHashForUpdate(hashToken(rawRefreshToken))
+                .ifPresent(session -> {
+                    if (session.getRevokedAt() == null) {
+                        session.setRevokedAt(LocalDateTime.now());
+                        authSessionRepository.save(session);
+                    }
+                });
+    }
+
+    private AuthResponse createSessionResponse(
+            User user, Authentication authentication, String message) {
+        if (refreshTokenValidityDays <= 0) {
+            throw new IllegalStateException("Refresh token validity must be positive");
+        }
+        String refreshToken = newRefreshToken();
+        LocalDateTime now = LocalDateTime.now();
+        AuthSession session = new AuthSession();
+        session.setUser(user);
+        session.setSessionId(UUID.randomUUID().toString());
+        session.setRefreshTokenHash(hashToken(refreshToken));
+        session.setCredentialVersion(user.getCredentialVersion());
+        session.setCreatedAt(now);
+        session.setExpiresAt(now.plusDays(refreshTokenValidityDays));
+        session = authSessionRepository.save(session);
+        return createAuthResponse(user, getUserStore(user), authentication, session, refreshToken, message);
+    }
+
+    private AuthResponse createAuthResponse(
+            User user,
+            Store store,
+            Authentication authentication,
+            AuthSession session,
+            String refreshToken,
+            String message) {
+        AuthResponse response = new AuthResponse();
+        response.setJwt(jwtProvider.generateToken(
+                authentication, user.getCredentialVersion(), session.getSessionId()));
+        response.setRefreshToken(refreshToken);
+        response.setExpiresIn(jwtProvider.getAccessTokenValiditySeconds());
+        response.setRefreshTokenExpiresAt(session.getExpiresAt());
+        response.setMessage(message);
+        response.setUser(UserMapper.toDTO(user));
+        response.setEmailVerificationRequired(false);
+        if (store != null) {
+            response.setStoreStatus(store.getStatus());
+        }
+        return response;
+    }
+
+    private Store getUserStore(User user) {
+        Store store = user.getStore() != null
+                ? user.getStore()
+                : user.getBranch() == null ? null : user.getBranch().getStore();
+        if (store == null && user.getRole() == UserRole.ROLE_STORE_ADMIN) {
+            store = storeRepository.findByStoreAdminId(user.getId());
+        }
+        return store;
+    }
+
+    private String newRefreshToken() {
+        byte[] bytes = new byte[32];
+        SECURE_RANDOM.nextBytes(bytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+    }
+
+    private String hashToken(String rawToken) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 is not available", exception);
+        }
+    }
+
+    private ResponseStatusException invalidRefreshToken() {
+        return new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Refresh token is invalid or has expired");
     }
 
     private Authentication authenticate(String email, String password) throws UserException {

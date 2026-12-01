@@ -36,6 +36,7 @@ class TenantIsolationIntegrationTest {
     @Autowired private JWTProvider jwtProvider;
     @Autowired private StoreRepository storeRepository;
     @Autowired private UserRepository userRepository;
+    @Autowired private AuthSessionRepository authSessionRepository;
     @Autowired private BranchRepository branchRepository;
     @Autowired private CategoryRepository categoryRepository;
     @Autowired private ProductRepository productRepository;
@@ -663,9 +664,19 @@ class TenantIsolationIntegrationTest {
     }
 
     private String tokenFor(User user) {
+        String sessionId = UUID.randomUUID().toString();
+        AuthSession session = new AuthSession();
+        session.setUser(user);
+        session.setSessionId(sessionId);
+        session.setRefreshTokenHash(UUID.randomUUID().toString().replace("-", ""));
+        session.setCredentialVersion(user.getCredentialVersion());
+        session.setCreatedAt(LocalDateTime.now());
+        session.setExpiresAt(LocalDateTime.now().plusDays(14));
+        authSessionRepository.saveAndFlush(session);
         return jwtProvider.generateToken(new UsernamePasswordAuthenticationToken(
                 user.getEmail(), null,
-                List.of(new SimpleGrantedAuthority(user.getRole().name()))));
+                List.of(new SimpleGrantedAuthority(user.getRole().name()))),
+                user.getCredentialVersion(), sessionId);
     }
 
     private String bearer(String token) {
