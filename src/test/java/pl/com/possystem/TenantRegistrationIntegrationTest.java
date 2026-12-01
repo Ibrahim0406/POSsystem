@@ -8,18 +8,16 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
-import pl.com.possystem.config.JWTProvider;
 import pl.com.possystem.domain.AccountStatus;
 import pl.com.possystem.domain.UserRole;
 import pl.com.possystem.entity.User;
 import pl.com.possystem.repository.StoreRepository;
 import pl.com.possystem.repository.UserRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -45,9 +43,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TenantRegistrationIntegrationTest {
 
     @Autowired private MockMvc mockMvc;
-    @Autowired private JWTProvider jwtProvider;
     @Autowired private UserRepository userRepository;
     @Autowired private StoreRepository storeRepository;
+    @Autowired private PasswordEncoder passwordEncoder;
     @MockitoBean private JavaMailSender mailSender;
 
     @Test
@@ -118,13 +116,21 @@ class TenantRegistrationIntegrationTest {
         User platformAdmin = new User();
         platformAdmin.setFullName("Platform Administrator");
         platformAdmin.setEmail("platform-admin@example.test");
-        platformAdmin.setPassword("not-used");
+        platformAdmin.setPassword(passwordEncoder.encode("platform-admin-test-password"));
         platformAdmin.setRole(UserRole.ROLE_ADMIN);
         platformAdmin.setStatus(AccountStatus.ACTIVE);
+        platformAdmin.setEmailVerified(true);
         platformAdmin = userRepository.saveAndFlush(platformAdmin);
-        String adminJwt = jwtProvider.generateToken(new UsernamePasswordAuthenticationToken(
-                platformAdmin.getEmail(), null,
-                List.of(new SimpleGrantedAuthority(UserRole.ROLE_ADMIN.name()))));
+        String adminLogin = mockMvc.perform(post("/auth/signin")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"platform-admin@example.test","password":"platform-admin-test-password"}
+                                """))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String adminJwt = JsonPath.read(adminLogin, "$.jwt");
 
         mockMvc.perform(put("/api/store/moderate/{id}", owner.getStore().getId())
                         .param("status", "ACTIVE")

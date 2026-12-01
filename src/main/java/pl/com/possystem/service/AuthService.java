@@ -9,4 +9,6 @@ public interface AuthService {
 
     AuthResponse signup(TenantRegistrationRequest registration) throws UserException;
     AuthResponse login(UserDTO userDto) throws UserException;
+    AuthResponse refresh(String refreshToken);
+    void logout(String refreshToken);
 }

@@ -20,42 +20,44 @@ import java.util.Set;
 public class JWTProvider {
 
     private final SecretKey key;
+    private final long accessTokenValidityMs;
 
-    public JWTProvider(@Value("${jwt.secret}") String jwtSecret) {
+    public JWTProvider(
+            @Value("${jwt.secret}") String jwtSecret,
+            @Value("${jwt.access-token-validity-ms:900000}") long accessTokenValidityMs) {
         this.key = Keys.hmacShaKeyFor(jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        this.accessTokenValidityMs = accessTokenValidityMs;
     }
 
-    public String generateToken(Authentication authentication) {
-        return generateToken(authentication, 0);
-    }
-
-    public String generateToken(Authentication authentication, int credentialVersion) {
+    public String generateToken(Authentication authentication, int credentialVersion, String sessionId) {
         Collection<? extends GrantedAuthority> authorities = authentication.getAuthorities();
 
         String roles = populateAuthorities(authorities);
 
-        return Jwts.builder()
+        var builder = Jwts.builder()
                 .issuedAt(new Date())
-                .expiration(new Date(new Date().getTime() + 8640000))
+                .expiration(new Date(System.currentTimeMillis() + accessTokenValidityMs))
                 .claim("email", authentication.getName())
                 .claim("authorities", roles)
-                .claim("credentialVersion", credentialVersion)
-                .signWith(key)
-                .compact();
+                .claim("credentialVersion", credentialVersion);
+        return builder.claim("sessionId", sessionId).signWith(key).compact();
     }
 
     public String getEmailFromToken(String jwt){
-        jwt = jwt.substring(7);
-        Claims claims = Jwts.parser()
+        return String.valueOf(parseClaims(jwt.substring(7)).get("email"));
+    }
+
+    public Claims parseClaims(String jwt) {
+        return Jwts.parser()
                 .verifyWith(key)
                 .build()
                 .parseSignedClaims(jwt)
                 .getPayload();
-
-
-        return String.valueOf(claims.get("email"));
     }
 
+    public long getAccessTokenValiditySeconds() {
+        return accessTokenValidityMs / 1000;
+    }
 
 
 

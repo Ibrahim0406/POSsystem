@@ -19,13 +19,16 @@ import org.springframework.stereotype.Component;
 import pl.com.possystem.domain.AccountStatus;
 import pl.com.possystem.domain.StoreStatus;
 import pl.com.possystem.domain.UserRole;
+import pl.com.possystem.entity.AuthSession;
 import pl.com.possystem.entity.User;
+import pl.com.possystem.repository.AuthSessionRepository;
 import pl.com.possystem.repository.UserRepository;
 import pl.com.possystem.repository.StoreRepository;
 
 import javax.crypto.SecretKey;
 import java.io.IOException;
 import java.util.Collections;
+import java.time.LocalDateTime;
 
 @Component
 public class JWTValidator extends OncePerRequestFilter {
@@ -33,14 +36,17 @@ public class JWTValidator extends OncePerRequestFilter {
     private final SecretKey key;
     private final UserRepository userRepository;
     private final StoreRepository storeRepository;
+    private final AuthSessionRepository authSessionRepository;
 
     public JWTValidator(
             @Value("${jwt.secret}") String jwtSecret,
             UserRepository userRepository,
-            StoreRepository storeRepository) {
+            StoreRepository storeRepository,
+            AuthSessionRepository authSessionRepository) {
         this.key = Keys.hmacShaKeyFor(jwtSecret.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         this.userRepository = userRepository;
         this.storeRepository = storeRepository;
+        this.authSessionRepository = authSessionRepository;
     }
 
     @Override
@@ -70,6 +76,16 @@ public class JWTValidator extends OncePerRequestFilter {
                 int credentialVersion = tokenVersion instanceof Number number ? number.intValue() : 0;
                 if (credentialVersion != user.getCredentialVersion()) {
                     response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Token is no longer valid");
+                    return;
+                }
+                String sessionId = claims.get("sessionId", String.class);
+                AuthSession session = sessionId == null ? null
+                        : authSessionRepository.findBySessionIdAndRevokedAtIsNull(sessionId).orElse(null);
+                if (session == null
+                        || !session.getExpiresAt().isAfter(LocalDateTime.now())
+                        || !session.getUser().getId().equals(user.getId())
+                        || session.getCredentialVersion() != user.getCredentialVersion()) {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Session is no longer valid");
                     return;
                 }
                 if (user.getRole() != UserRole.ROLE_ADMIN) {
