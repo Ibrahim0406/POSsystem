@@ -1,5 +1,7 @@
 package pl.com.possystem.payload.dto;
 
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.Data;
 import lombok.AllArgsConstructor;
@@ -21,10 +23,13 @@ public class RefundDTO {
 
     private String reason;
 
+    @NotNull
+    @DecimalMin(value = "0.01")
     private BigDecimal amount;
 
     private OrderDTO order;
 
+    @NotNull
     private Long orderId;
 
    // private ShiftReport shiftReport;

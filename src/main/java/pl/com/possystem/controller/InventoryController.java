@@ -18,13 +18,15 @@ public class InventoryController {
     private final InventoryService inventoryService;
 
     @PostMapping("/create")
-    public ResponseEntity<InventoryDTO> createInventory(@RequestBody InventoryDTO inventoryDTO) throws Exception {
+    public ResponseEntity<InventoryDTO> createInventory(
+            @jakarta.validation.Valid @org.springframework.validation.annotation.Validated(
+                    InventoryDTO.OnCreate.class) @RequestBody InventoryDTO inventoryDTO) throws Exception {
         InventoryDTO createdInventory = inventoryService.createInventory(inventoryDTO);
         return ResponseEntity.ok(createdInventory);
     }
 
     @PutMapping("/update")
-    public ResponseEntity<InventoryDTO> updateInventory(@RequestBody InventoryDTO inventoryDTO, @RequestParam Long id) throws Exception {
+    public ResponseEntity<InventoryDTO> updateInventory(@jakarta.validation.Valid @RequestBody InventoryDTO inventoryDTO, @RequestParam Long id) throws Exception {
         InventoryDTO updatedInventory = inventoryService.updateInventory(id, inventoryDTO);
         return ResponseEntity.ok(updatedInventory);
     }

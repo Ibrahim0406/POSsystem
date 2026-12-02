@@ -21,7 +21,9 @@ public class CategoryController {
     private final UserController userController;
 
     @PostMapping("/create")
-    public ResponseEntity<CategoryDTO> createCategory(@RequestBody CategoryDTO categoryDTO) throws Exception {
+    public ResponseEntity<CategoryDTO> createCategory(
+            @jakarta.validation.Valid @org.springframework.validation.annotation.Validated(
+                    CategoryDTO.OnCreate.class) @RequestBody CategoryDTO categoryDTO) throws Exception {
 
         return ResponseEntity.ok(categoryService.createCategory(categoryDTO));
     }
@@ -32,7 +34,7 @@ public class CategoryController {
     }
 
     @PutMapping("/update/{id}")
-    public ResponseEntity<CategoryDTO> updateCategory(@PathVariable Long id, @RequestBody CategoryDTO categoryDTO) throws Exception {
+    public ResponseEntity<CategoryDTO> updateCategory(@PathVariable Long id, @jakarta.validation.Valid @RequestBody CategoryDTO categoryDTO) throws Exception {
         return ResponseEntity.ok(categoryService.updateCategory(id, categoryDTO));
     }
 

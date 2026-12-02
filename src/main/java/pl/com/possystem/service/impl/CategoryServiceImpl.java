@@ -32,7 +32,7 @@ public class CategoryServiceImpl implements CategoryService {
     public CategoryDTO createCategory(CategoryDTO categoryDTO) throws Exception {
         User user = userService.getCurrentUser();
 
-        Store store = storeRepository.findById(categoryDTO.getStoreId()).orElseThrow(() -> new Exception("Store not found"));
+        Store store = storeRepository.findById(categoryDTO.getStoreId()).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Store not found"));
 
         tenantAccess.requireStoreManagement(user, store);
         Category category = Category.builder()
@@ -55,7 +55,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public CategoryDTO updateCategory(Long id, CategoryDTO categoryDTO) throws Exception {
-        Category category = categoryRepository.findById(id).orElseThrow(() -> new Exception("Category not found"));
+        Category category = categoryRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Category not found"));
 
         User user = userService.getCurrentUser();
 
@@ -68,7 +68,7 @@ public class CategoryServiceImpl implements CategoryService {
 
     @Override
     public void deleteCategory(Long id) throws Exception {
-        Category category = categoryRepository.findById(id).orElseThrow(() -> new Exception("Category not found"));
+        Category category = categoryRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Category not found"));
 
         User user = userService.getCurrentUser();
 

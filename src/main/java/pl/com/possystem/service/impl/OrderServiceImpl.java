@@ -12,6 +12,7 @@ import pl.com.possystem.domain.OrderStatus;
 import pl.com.possystem.domain.PaymentType;
 import pl.com.possystem.domain.UserRole;
 import pl.com.possystem.entity.*;
+import pl.com.possystem.exception.ConflictException;
 import pl.com.possystem.mapper.OrderMapper;
 import pl.com.possystem.payload.dto.OrderDTO;
 import pl.com.possystem.repository.OrderRepository;
@@ -64,7 +65,7 @@ public class OrderServiceImpl implements OrderService {
         Branch branch = cashier.getBranch();
 
         if (branch == null || branch.getStore() == null) {
-            throw new Exception("Cashier does not belong to any branch.");
+            throw new ConflictException("Cashier does not belong to any branch.");
         }
         tenantAccess.requireBranchAccess(cashier, branch);
         if (cashier.getRole() == UserRole.ROLE_BRANCH_CASHIER) {
@@ -76,7 +77,7 @@ public class OrderServiceImpl implements OrderService {
                             HttpStatus.CONFLICT, "An active shift is required to create an order"));
             if (activeShift.getBranch() == null
                     || !branch.getId().equals(activeShift.getBranch().getId())) {
-                throw new IllegalStateException("The active shift does not belong to the cashier's branch");
+                throw new ConflictException("The active shift does not belong to the cashier's branch");
             }
         }
 
@@ -107,15 +108,15 @@ public class OrderServiceImpl implements OrderService {
                 throw new IllegalArgumentException("Product does not belong to the cashier's store: " + productId);
             }
             if (product.getSellingPrice() == null || product.getSellingPrice().signum() < 0) {
-                throw new IllegalStateException("Product has an invalid selling price: " + productId);
+                throw new ConflictException("Product has an invalid selling price: " + productId);
             }
 
             Inventory inventory = inventoryRepository.findByProductIdAndBranchIdForUpdate(productId, branch.getId())
-                    .orElseThrow(() -> new IllegalStateException(
+                    .orElseThrow(() -> new ConflictException(
                             "No inventory is configured for product " + productId + " at this branch."
                     ));
             if (inventory.getQuantity() == null || inventory.getQuantity() < requested.getValue()) {
-                throw new IllegalStateException("Insufficient inventory for product: " + productId);
+                throw new ConflictException("Insufficient inventory for product: " + productId);
             }
 
             products.put(productId, product);
@@ -173,7 +174,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public OrderDTO getOrderById(Long id) throws Exception {
-        Order order = orderRepository.findById(id).orElseThrow(() -> new Exception("Order not found"));
+        Order order = orderRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Order not found"));
         User actor = userService.getCurrentUser();
         tenantAccess.requireBranchAccess(actor, order.getBranch());
         if (actor.getRole() == UserRole.ROLE_BRANCH_CASHIER
@@ -189,7 +190,7 @@ public class OrderServiceImpl implements OrderService {
     public List<OrderDTO> getOrderByBranch(Long branchId, Long customerId, Long cashierId, PaymentType paymentType, OrderStatus status) throws Exception {
         User actor = userService.getCurrentUser();
         tenantAccess.requireBranchAccess(actor,
-                branchRepository.findById(branchId).orElseThrow(() -> new Exception("Branch not found")));
+                branchRepository.findById(branchId).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found")));
 
         return orderRepository.findByBranchId(branchId)
                 .stream()
@@ -207,7 +208,7 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public List<OrderDTO> getOrderByCashier(Long cashierId) throws Exception {
-        User cashier = userRepository.findById(cashierId).orElseThrow(() -> new Exception("Cashier not found"));
+        User cashier = userRepository.findById(cashierId).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Cashier not found"));
         tenantAccess.requireUserAccess(userService.getCurrentUser(), cashier);
         return orderRepository.findByCashierId(cashierId)
                 .stream()
@@ -218,7 +219,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public void deleteOrder(Long orderId) throws Exception {
 
-        Order order = orderRepository.findById(orderId).orElseThrow(() -> new Exception("Order not found"));
+        Order order = orderRepository.findById(orderId).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Order not found"));
         tenantAccess.requireBranchManagement(userService.getCurrentUser(), order.getBranch());
 
         orderRepository.delete(order);
@@ -228,7 +229,7 @@ public class OrderServiceImpl implements OrderService {
     public List<OrderDTO> getTodayOrdersByBranch(Long branchId) throws Exception {
         User actor = userService.getCurrentUser();
         tenantAccess.requireBranchAccess(actor,
-                branchRepository.findById(branchId).orElseThrow(() -> new Exception("Branch not found")));
+                branchRepository.findById(branchId).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found")));
         LocalDate today = LocalDate.now();
         LocalDateTime start = today.atStartOfDay();
         LocalDateTime end = today.plusDays(1).atStartOfDay();
@@ -243,7 +244,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public List<OrderDTO> getOrdersByCustomerId(Long customerId) throws Exception {
         Customer customer = customerRepository.findById(customerId)
-                .orElseThrow(() -> new Exception("Customer not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Customer not found"));
         tenantAccess.requireCustomerAccess(userService.getCurrentUser(), customer);
 
         return orderRepository.findByCustomerId(customerId).stream()
@@ -255,7 +256,7 @@ public class OrderServiceImpl implements OrderService {
     public List<OrderDTO> getTop5RecentOrdersByBranchId(Long branchId) throws Exception {
         User actor = userService.getCurrentUser();
         tenantAccess.requireBranchAccess(actor,
-                branchRepository.findById(branchId).orElseThrow(() -> new Exception("Branch not found")));
+                branchRepository.findById(branchId).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found")));
         return orderRepository.findTop5ByBranchIdOrderByCreatedAtDesc(branchId).stream()
                 .filter(order -> actor.getRole() != UserRole.ROLE_BRANCH_CASHIER
                         || (order.getCashier() != null

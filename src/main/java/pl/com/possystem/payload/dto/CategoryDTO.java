@@ -1,5 +1,9 @@
 package pl.com.possystem.payload.dto;
 
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.groups.Default;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -15,9 +19,15 @@ public class CategoryDTO {
 
     private Long id;
 
+    @NotBlank
+    @Size(max = 255)
     private String name;
 
    // private Store store;
 
+    @NotNull(groups = OnCreate.class)
     private Long storeId;
+
+    public interface OnCreate extends Default {
+    }
 }

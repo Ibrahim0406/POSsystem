@@ -27,7 +27,7 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByEmail(email);
 
         if (user == null) {
-            throw new UserException("User not found");
+            throw new jakarta.persistence.EntityNotFoundException("User not found");
         }
         return user;
     }
@@ -40,7 +40,7 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByEmail(email);
 
         if (user == null) {
-            throw new UserException("User not found");
+            throw new jakarta.persistence.EntityNotFoundException("User not found");
         }
 
         return user;
@@ -51,7 +51,7 @@ public class UserServiceImpl implements UserService {
         User user = userRepository.findByEmail(email);
 
         if (user == null) {
-            throw new UserException("User not found");
+            throw new jakarta.persistence.EntityNotFoundException("User not found");
         }
 
         return user;

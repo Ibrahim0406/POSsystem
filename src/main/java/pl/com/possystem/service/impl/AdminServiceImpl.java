@@ -66,7 +66,7 @@ public class AdminServiceImpl implements AdminService {
     @Override
     public AdminStoreDTO getStore(Long storeId) throws Exception {
         return toAdminStoreDTO(storeRepository.findById(storeId)
-                .orElseThrow(() -> new Exception("Store not found")));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Store not found")));
     }
 
     @Override
@@ -76,7 +76,7 @@ public class AdminServiceImpl implements AdminService {
             throw new UserException("Store status is required");
         }
         Store store = storeRepository.findById(storeId)
-                .orElseThrow(() -> new Exception("Store not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Store not found"));
         StoreStatus previousStatus = store.getStatus();
         store.setStatus(status);
         Store updated = storeRepository.save(store);
@@ -105,7 +105,7 @@ public class AdminServiceImpl implements AdminService {
     @Override
     public AdminUserDTO getUser(Long userId) throws Exception {
         return toAdminUserDTO(userRepository.findById(userId)
-                .orElseThrow(() -> new Exception("User not found")));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("User not found")));
     }
 
     @Override
@@ -146,11 +146,11 @@ public class AdminServiceImpl implements AdminService {
         Branch branch = null;
         if (request.getStoreId() != null) {
             store = storeRepository.findById(request.getStoreId())
-                    .orElseThrow(() -> new Exception("Store not found"));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Store not found"));
         }
         if (request.getBranchId() != null) {
             branch = branchRepository.findById(request.getBranchId())
-                    .orElseThrow(() -> new Exception("Branch not found"));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found"));
             if (branch.getStore() == null) {
                 throw new UserException("Branch is not assigned to a store");
             }
@@ -204,12 +204,14 @@ public class AdminServiceImpl implements AdminService {
         }
         User actor = userService.getCurrentUser();
         if (Objects.equals(actor.getId(), userId)) {
-            throw new UserException("You cannot change your own role");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You cannot change your own role");
         }
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new Exception("User not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("User not found"));
         if (user.getRole() == UserRole.ROLE_ADMIN) {
-            throw new UserException("System administrator accounts cannot be changed here");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "System administrator accounts cannot be changed here");
         }
         UserRole previousRole = user.getRole();
         user.setRole(role);
@@ -227,12 +229,14 @@ public class AdminServiceImpl implements AdminService {
         }
         User actor = userService.getCurrentUser();
         if (status == AccountStatus.DISABLED && Objects.equals(actor.getId(), userId)) {
-            throw new UserException("You cannot disable your own account");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You cannot disable your own account");
         }
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new Exception("User not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("User not found"));
         if (user.getRole() == UserRole.ROLE_ADMIN) {
-            throw new UserException("System administrator accounts cannot be disabled here");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "System administrator accounts cannot be disabled here");
         }
         AccountStatus previousStatus = effectiveStatus(user);
         user.setStatus(status);
@@ -277,7 +281,7 @@ public class AdminServiceImpl implements AdminService {
             throw new UserException("Report status is required");
         }
         SupportReport report = supportReportRepository.findById(reportId)
-                .orElseThrow(() -> new Exception("Support report not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Support report not found"));
         SupportReportStatus previousStatus = report.getStatus();
         report.setStatus(status);
         SupportReport updated = supportReportRepository.save(report);

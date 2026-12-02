@@ -20,7 +20,7 @@ public class RefundController {
     private final RefundService refundService;
 
     @PostMapping("/create")
-    public ResponseEntity<RefundDTO> createRefund(@RequestBody RefundDTO refundDTO) throws Exception {
+    public ResponseEntity<RefundDTO> createRefund(@jakarta.validation.Valid @RequestBody RefundDTO refundDTO) throws Exception {
         RefundDTO createdRefund = refundService.createRefund(refundDTO);
         return ResponseEntity.ok(createdRefund);
     }

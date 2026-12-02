@@ -35,7 +35,7 @@ public class UserController {
         User actor = userService.getUserFromJwt(jwt);
         User user = userService.getUserById(id);
         if (user == null) {
-            throw new UserException("User not found");
+            throw new jakarta.persistence.EntityNotFoundException("User not found");
         }
         if (!Objects.equals(actor.getId(), user.getId())) {
             tenantAccess.requireUserAccess(actor, user);

@@ -34,9 +34,9 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     public InventoryDTO createInventory(InventoryDTO inventoryDTO) throws Exception {
-        Branch branch = branchRepository.findById(inventoryDTO.getBranchId()).orElseThrow(() -> new Exception("Branch not found"));
+        Branch branch = branchRepository.findById(inventoryDTO.getBranchId()).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found"));
 
-        Product product = productRepository.findById(inventoryDTO.getProductId()).orElseThrow(() -> new Exception("Product not found"));
+        Product product = productRepository.findById(inventoryDTO.getProductId()).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Product not found"));
         tenantAccess.requireBranchManagement(userService.getCurrentUser(), branch);
         if (product.getStore() == null || branch.getStore() == null
                 || !product.getStore().getId().equals(branch.getStore().getId())) {
@@ -54,7 +54,7 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     public InventoryDTO updateInventory(Long id, InventoryDTO inventoryDTO) throws Exception {
 
-        Inventory inventory = inventoryRepository.findById(id).orElseThrow(() -> new Exception("Inventory not found"));
+        Inventory inventory = inventoryRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Inventory not found"));
         requireInventoryManagement(inventory);
 
         inventory.setQuantity(inventoryDTO.getQuantity());
@@ -66,7 +66,7 @@ public class InventoryServiceImpl implements InventoryService {
 
     @Override
     public void deleteInventory(Long id) throws Exception {
-        Inventory inventory = inventoryRepository.findById(id).orElseThrow(() -> new Exception("Inventory not found"));
+        Inventory inventory = inventoryRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Inventory not found"));
         requireInventoryManagement(inventory);
         inventoryRepository.delete(inventory);
     }
@@ -74,7 +74,7 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     public InventoryDTO getInventoryById(Long id) throws Exception {
 
-        Inventory inventory = inventoryRepository.findById(id).orElseThrow(() -> new Exception("Inventory not found"));
+        Inventory inventory = inventoryRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Inventory not found"));
         requireInventoryAccess(inventory);
         return InventoryMapper.toDTO(inventory);
     }
@@ -82,11 +82,11 @@ public class InventoryServiceImpl implements InventoryService {
     @Override
     public InventoryDTO getInventoryByProductIdAndBranchId(Long productId, Long branchId) throws Exception {
         Branch branch = branchRepository.findById(branchId)
-                .orElseThrow(() -> new Exception("Branch not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found"));
         tenantAccess.requireBranchAccess(userService.getCurrentUser(), branch);
         Inventory inventory = inventoryRepository.findByProductIdAndBranchId(productId, branchId);
         if (inventory == null) {
-            throw new Exception("Inventory not found");
+            throw new jakarta.persistence.EntityNotFoundException("Inventory not found");
         }
         requireInventoryAccess(inventory);
         return InventoryMapper.toDTO(inventory);

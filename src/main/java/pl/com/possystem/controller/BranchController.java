@@ -22,7 +22,7 @@ public class BranchController {
 
 
     @PostMapping("/create")
-    public ResponseEntity<BranchDTO> createBranch(@RequestBody BranchDTO branchDTO) throws Exception {
+    public ResponseEntity<BranchDTO> createBranch(@jakarta.validation.Valid @RequestBody BranchDTO branchDTO) throws Exception {
         BranchDTO createdBranch = branchService.createBranch(branchDTO);
         return ResponseEntity.ok(createdBranch);
     }
@@ -42,7 +42,7 @@ public class BranchController {
 
 
     @PutMapping("/update/{id}")
-    public ResponseEntity<BranchDTO> updateBranch(@PathVariable Long id, @RequestBody BranchDTO branchDTO) throws Exception {
+    public ResponseEntity<BranchDTO> updateBranch(@PathVariable Long id, @jakarta.validation.Valid @RequestBody BranchDTO branchDTO) throws Exception {
         BranchDTO updatedBranch = branchService.updateBranch(id, branchDTO);
         return ResponseEntity.ok(updatedBranch);
     }

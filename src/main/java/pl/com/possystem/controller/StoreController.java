@@ -25,7 +25,7 @@ public class StoreController {
     private final UserService userService;
 
     @PostMapping("/create")
-    public ResponseEntity<StoreDTO> createStore(@RequestBody StoreDTO storeDto, @RequestHeader ("Authorization") String jwt)
+    public ResponseEntity<StoreDTO> createStore(@jakarta.validation.Valid @RequestBody StoreDTO storeDto, @RequestHeader ("Authorization") String jwt)
             throws UserException {
         User user = userService.getUserFromJwt(jwt);
         return ResponseEntity.ok(storeService.createStore(storeDto, user));
@@ -55,7 +55,7 @@ public class StoreController {
 
     @PutMapping("/update/{id}")
     public ResponseEntity<StoreDTO> updateStore(@PathVariable Long id,
-                                                @RequestBody StoreDTO storeDto,
+                                                @jakarta.validation.Valid @RequestBody StoreDTO storeDto,
                                                 @RequestHeader ("Authorization") String jwt) throws UserException {
         return ResponseEntity.ok(storeService.updateStore(id, storeDto));
     }

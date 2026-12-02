@@ -1,6 +1,7 @@
 package pl.com.possystem.controller;
 
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -31,47 +32,47 @@ public class AuthController {
 
 
     @PostMapping("/signup")
-    public ResponseEntity<AuthResponse> signupHandler(@RequestBody TenantRegistrationRequest registration) throws UserException {
+    public ResponseEntity<AuthResponse> signupHandler(@Valid @RequestBody TenantRegistrationRequest registration) throws UserException {
             return ResponseEntity.status(201).body(authService.signup(registration));
     }
 
 
     @PostMapping("/signin")
-    public ResponseEntity<AuthResponse> loginHandler(@RequestBody UserDTO userDto) throws UserException {
+    public ResponseEntity<AuthResponse> loginHandler(@Valid @RequestBody UserDTO userDto) throws UserException {
         return ResponseEntity.ok(authService.login(userDto));
     }
 
     @PostMapping("/refresh")
-    public ResponseEntity<AuthResponse> refresh(@RequestBody RefreshTokenRequest request) {
+    public ResponseEntity<AuthResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
         return ResponseEntity.ok(authService.refresh(request == null ? null : request.getRefreshToken()));
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Map<String, String>> logout(@RequestBody(required = false) RefreshTokenRequest request) {
+    public ResponseEntity<Map<String, String>> logout(@Valid @RequestBody(required = false) RefreshTokenRequest request) {
         authService.logout(request == null ? null : request.getRefreshToken());
         return ResponseEntity.ok(Map.of("message", "Session logged out"));
     }
 
     @PostMapping("/confirm-email")
-    public ResponseEntity<Map<String, String>> confirmEmail(@RequestBody AccountTokenRequest request) {
+    public ResponseEntity<Map<String, String>> confirmEmail(@Valid @RequestBody AccountTokenRequest request) {
         accountLifecycleService.confirmEmail(request == null ? null : request.getToken());
         return ResponseEntity.ok(Map.of("message", "Email address confirmed"));
     }
 
     @PostMapping("/resend-confirmation")
-    public ResponseEntity<Map<String, String>> resendConfirmation(@RequestBody EmailRequest request) {
+    public ResponseEntity<Map<String, String>> resendConfirmation(@Valid @RequestBody EmailRequest request) {
         accountLifecycleService.resendEmailVerification(request == null ? null : request.getEmail());
         return ResponseEntity.ok(Map.of("message", "If the account needs confirmation, an email has been sent"));
     }
 
     @PostMapping("/password-reset/request")
-    public ResponseEntity<Map<String, String>> requestPasswordReset(@RequestBody EmailRequest request) {
+    public ResponseEntity<Map<String, String>> requestPasswordReset(@Valid @RequestBody EmailRequest request) {
         accountLifecycleService.requestPasswordReset(request == null ? null : request.getEmail());
         return ResponseEntity.ok(Map.of("message", "If the account exists, password reset instructions have been sent"));
     }
 
     @PostMapping("/password-reset/confirm")
-    public ResponseEntity<Map<String, String>> confirmPasswordReset(@RequestBody PasswordResetRequest request) {
+    public ResponseEntity<Map<String, String>> confirmPasswordReset(@Valid @RequestBody PasswordResetRequest request) {
         accountLifecycleService.resetPassword(
                 request == null ? null : request.getToken(),
                 request == null ? null : request.getNewPassword());

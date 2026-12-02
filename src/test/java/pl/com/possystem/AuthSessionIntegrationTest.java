@@ -104,6 +104,27 @@ class AuthSessionIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void malformedJsonReturnsBadRequest() throws Exception {
+        mockMvc.perform(post("/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Request is malformed or incomplete"));
+    }
+
+    @Test
+    void missingUserReturnsNotFound() throws Exception {
+        createActiveUser("not-found-owner@example.test");
+        String login = signIn("not-found-owner@example.test");
+        String jwt = JsonPath.read(login, "$.jwt");
+
+        mockMvc.perform(get("/api/user/{id}", 999999L)
+                        .header("Authorization", "Bearer " + jwt))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("The requested resource was not found"));
+    }
+
     private User createActiveUser(String email) {
         User user = new User();
         user.setFullName("Test " + email);
