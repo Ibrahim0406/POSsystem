@@ -18,7 +18,7 @@ public class EmployeeController {
     private final EmployeeService employeeService;
 
      @PostMapping("/store/{storeId}")
-    public ResponseEntity<UserDTO> createStoreEmployee(@RequestBody UserDTO userDto, @PathVariable Long storeId) throws Exception {
+    public ResponseEntity<UserDTO> createStoreEmployee(@jakarta.validation.Valid @RequestBody UserDTO userDto, @PathVariable Long storeId) throws Exception {
 
         UserDTO employee = employeeService.createStoreEmployee(userDto, storeId);
 
@@ -27,7 +27,7 @@ public class EmployeeController {
 
 
     @PostMapping("/branch/{branchId}")
-    public ResponseEntity<UserDTO> createBranchEmployee(@RequestBody UserDTO userDto, @PathVariable Long branchId) throws Exception {
+    public ResponseEntity<UserDTO> createBranchEmployee(@jakarta.validation.Valid @RequestBody UserDTO userDto, @PathVariable Long branchId) throws Exception {
 
         UserDTO employee = employeeService.createBranchEmployee(userDto, branchId);
 
@@ -36,7 +36,7 @@ public class EmployeeController {
 
 
     @PutMapping("/update/{id}")
-    public ResponseEntity<UserDTO> updateEmployee(@PathVariable Long id,@RequestBody UserDTO userDto) throws Exception {
+    public ResponseEntity<UserDTO> updateEmployee(@PathVariable Long id,@jakarta.validation.Valid @RequestBody UserDTO userDto) throws Exception {
 
         UserDTO employee = employeeService.updateEmployee(id, userDto);
 
@@ -73,4 +73,3 @@ public class EmployeeController {
 
 
 }
-

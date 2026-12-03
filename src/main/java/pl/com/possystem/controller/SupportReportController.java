@@ -16,7 +16,7 @@ public class SupportReportController {
 
     @PostMapping
     public ResponseEntity<SupportReportDTO> createReport(
-            @RequestBody SupportReportCreateDTO request) throws Exception {
+            @jakarta.validation.Valid @RequestBody SupportReportCreateDTO request) throws Exception {
         return ResponseEntity.ok(adminService.createSupportReport(request));
     }
 }

@@ -9,6 +9,7 @@ import pl.com.possystem.entity.Store;
 import pl.com.possystem.entity.StoreContact;
 import pl.com.possystem.entity.User;
 import pl.com.possystem.entity.AdminAuditLog;
+import pl.com.possystem.exception.ConflictException;
 import pl.com.possystem.exception.UserException;
 import pl.com.possystem.mapper.StoreMapper;
 import pl.com.possystem.payload.dto.StoreDTO;
@@ -53,7 +54,7 @@ public class StoreServiceImpl implements StoreService {
                         "A store administrator ID is required when a system administrator creates a store");
             }
             storeAdmin = userRepository.findById(storeDto.getStoreAdmin().getId())
-                    .orElseThrow(() -> new IllegalArgumentException("Store administrator not found"));
+                    .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Store administrator not found"));
             if (storeAdmin.getRole() != UserRole.ROLE_STORE_ADMIN
                     || storeAdmin.getStore() != null
                     || storeAdmin.getBranch() != null
@@ -65,7 +66,7 @@ public class StoreServiceImpl implements StoreService {
             if (user.getStore() != null
                     || user.getBranch() != null
                     || storeRepository.findByStoreAdminId(user.getId()) != null) {
-                throw new IllegalStateException("The current user is already assigned to a store");
+                throw new ConflictException("The current user is already assigned to a store");
             }
             storeAdmin = user;
         }
@@ -81,7 +82,9 @@ public class StoreServiceImpl implements StoreService {
 
     @Override
     public StoreDTO getStoreById(Long id) throws Exception {
-        Store store = storeRepository.findById(id).orElseThrow(() -> new Exception ("Store not found with id: " + id));
+        Store store = storeRepository.findById(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException(
+                        "Store not found with id: " + id));
         tenantAccess.requireStoreAccess(userService.getCurrentUser(), store);
 
         return StoreMapper.toDTO(store);
@@ -117,7 +120,7 @@ public class StoreServiceImpl implements StoreService {
         Store existing = storeRepository.findByStoreAdminId(currentUser.getId());
 
         if (existing == null) {
-            throw new UserException("Store not found for the current user");
+            throw new jakarta.persistence.EntityNotFoundException("Store not found for the current user");
         }
         if (!existing.getId().equals(id)) {
             throw new org.springframework.security.access.AccessDeniedException(
@@ -146,7 +149,7 @@ public class StoreServiceImpl implements StoreService {
     @Override
     public void deleteStore(Long id) throws UserException {
         Store store = storeRepository.findById(id)
-                .orElseThrow(() -> new UserException("Store not found with id: " + id));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Store not found with id: " + id));
         tenantAccess.requireStoreAccess(userService.getCurrentUser(), store);
         if (userService.getCurrentUser().getRole() != UserRole.ROLE_STORE_ADMIN) {
             throw new org.springframework.security.access.AccessDeniedException(
@@ -162,7 +165,8 @@ public class StoreServiceImpl implements StoreService {
         User currentUser = userService.getCurrentUser();
 
         if (currentUser == null) {
-            throw new UserException("Don't have permission to access this resource");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Don't have permission to access this resource");
         }
         return StoreMapper.toDTO(tenantAccess.requireActorStore(currentUser));
     }
@@ -171,10 +175,12 @@ public class StoreServiceImpl implements StoreService {
     public StoreDTO moderateStore(Long id, StoreStatus status) throws UserException {
         User currentUser = userService.getCurrentUser();
         if (currentUser.getRole() != UserRole.ROLE_ADMIN) {
-            throw new UserException("Only a system admin can moderate stores");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Only a system admin can moderate stores");
         }
 
-        Store store = storeRepository.findById(id).orElseThrow(() -> new UserException("Store not found with id: " + id));
+        Store store = storeRepository.findById(id)
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Store not found with id: " + id));
         StoreStatus previousStatus = store.getStatus();
         store.setStatus(status);
 

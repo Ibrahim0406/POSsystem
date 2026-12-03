@@ -21,7 +21,7 @@ public class OrderController {
     private final PathMatcher pathMatcher;
 
     @PostMapping("/create")
-    public ResponseEntity<OrderDTO> createOrder(@RequestBody OrderDTO orderDTO) throws Exception {
+    public ResponseEntity<OrderDTO> createOrder(@jakarta.validation.Valid @RequestBody OrderDTO orderDTO) throws Exception {
         OrderDTO createdOrder = orderService.createOrder(orderDTO);
         return ResponseEntity.ok(createdOrder);
     }

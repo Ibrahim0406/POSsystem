@@ -30,7 +30,7 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     public Customer updateCustomer(Long id, Customer customerDetails) throws Exception {
         Customer customerToUpdate = customerRepository.findById(id)
-                .orElseThrow(() -> new Exception("Customer not found with id: " + id));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Customer not found with id: " + id));
         tenantAccess.requireCustomerAccess(userService.getCurrentUser(), customerToUpdate);
 
 
@@ -45,7 +45,7 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     public void deleteCustomer(Long id) throws Exception {
         Customer customerToDelete = customerRepository.findById(id)
-                .orElseThrow(() -> new Exception("Customer not found with id: " + id));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Customer not found with id: " + id));
         tenantAccess.requireCustomerAccess(userService.getCurrentUser(), customerToDelete);
 
         customerRepository.delete(customerToDelete);
@@ -54,7 +54,7 @@ public class CustomerServiceImpl implements CustomerService {
     @Override
     public Customer getCustomerById(Long id) throws Exception {
         Customer customer = customerRepository.findById(id)
-                .orElseThrow(() -> new Exception("Customer not found with id: " + id));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Customer not found with id: " + id));
         tenantAccess.requireCustomerAccess(userService.getCurrentUser(), customer);
         return customer;
     }

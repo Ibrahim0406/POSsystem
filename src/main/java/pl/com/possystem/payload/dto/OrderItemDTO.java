@@ -1,5 +1,7 @@
 package pl.com.possystem.payload.dto;
 
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -22,12 +24,15 @@ public class OrderItemDTO {
 
     private Long id;
 
+    @NotNull
+    @Positive
     private Integer quantity;
 
     private BigDecimal price;
 
     private ProductDTO product;
 
+    @NotNull
     private Long productId;
 
     private Long orderId;

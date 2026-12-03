@@ -45,7 +45,7 @@ public class BranchServiceImpl implements BranchService {
     @Override
     public BranchDTO updateBranch(Long id, BranchDTO branchDTO) throws Exception {
         User currentUser = userService.getCurrentUser();
-        Branch branch = branchRepository.findById(id).orElseThrow(() -> new Exception("Branch not found"));
+        Branch branch = branchRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found"));
         tenantAccess.requireBranchManagement(currentUser, branch);
 
         branch.setName(branchDTO.getName());
@@ -64,7 +64,7 @@ public class BranchServiceImpl implements BranchService {
 
     @Override
     public void deleteBranch(Long id) throws Exception {
-        Branch branch = branchRepository.findById(id).orElseThrow(() -> new Exception("Branch not found"));
+        Branch branch = branchRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found"));
         tenantAccess.requireBranchManagement(userService.getCurrentUser(), branch);
         branchRepository.delete(branch);
     }
@@ -92,7 +92,7 @@ public class BranchServiceImpl implements BranchService {
     @Override
     public BranchDTO getBranchById(Long id) throws Exception {
 
-        Branch branch =  branchRepository.findById(id).orElseThrow(() -> new Exception("Branch not found"));
+        Branch branch =  branchRepository.findById(id).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found"));
         tenantAccess.requireBranchAccess(userService.getCurrentUser(), branch);
         return BranchMapper.toDTO(branch);
     }

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import pl.com.possystem.domain.PaymentType;
 import pl.com.possystem.entity.*;
+import pl.com.possystem.exception.ConflictException;
 import pl.com.possystem.mapper.ShiftReportMapper;
 import pl.com.possystem.payload.dto.ShiftReportDTO;
 import pl.com.possystem.repository.*;
@@ -46,7 +47,8 @@ public class ShiftReportServiceImpl implements ShiftReportService {
         }
         Branch branch = currentUser.getBranch();
         if (branch == null) {
-            throw new Exception("The current user is not assigned to a branch and cannot start a shift");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "The current user is not assigned to a branch and cannot start a shift");
         }
         tenantAccess.requireBranchAccess(currentUser, branch);
 
@@ -57,7 +59,7 @@ public class ShiftReportServiceImpl implements ShiftReportService {
         Optional<ShiftReport> exsisting = shiftReportRepository.findByCashierAndShiftStartBetween(currentUser, startOfDay, endOfDay);
 
         if (exsisting.isPresent()) {
-            throw new Exception("Shift already started for today");
+            throw new ConflictException("Shift already started for today");
         }
 
         ShiftReport shiftReport = ShiftReport.builder()
@@ -129,7 +131,7 @@ public class ShiftReportServiceImpl implements ShiftReportService {
     @Override
     public ShiftReportDTO getShiftReportById(Long id) throws Exception {
         ShiftReport report = shiftReportRepository.findById(id)
-                .orElseThrow(() -> new Exception("Shift report not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Shift report not found"));
         User actor = userService.getCurrentUser();
         tenantAccess.requireBranchAccess(actor, report.getBranch());
         if (actor.getRole() == UserRole.ROLE_BRANCH_CASHIER
@@ -210,7 +212,7 @@ public class ShiftReportServiceImpl implements ShiftReportService {
 
         ShiftReport shiftReport = shiftReportRepository
                 .findTopByCashierAndShiftEndIsNullOrderByShiftStartDesc(cashier)
-                .orElseThrow(() -> new Exception("No active shift found for the cashier"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("No active shift found for the cashier"));
 
         return buildActiveShiftProgress(shiftReport);
     }
@@ -218,14 +220,14 @@ public class ShiftReportServiceImpl implements ShiftReportService {
     @Override
     public ShiftReportDTO getShiftByCashierAndDate(Long cashierId, LocalDateTime date) throws Exception {
 
-        User cashier = userRepository.findById(cashierId).orElseThrow(() -> new Exception("Cashier not found"));
+        User cashier = userRepository.findById(cashierId).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Cashier not found"));
         tenantAccess.requireUserAccess(userService.getCurrentUser(), cashier);
 
         LocalDateTime start = date.withHour(0).withMinute(0).withSecond(0);
         LocalDateTime end = date.withHour(23).withMinute(59).withSecond(59);
 
         ShiftReport report = shiftReportRepository.findByCashierAndShiftStartBetween(cashier, start, end)
-                .orElseThrow(() -> new Exception("No shift report found for the given cashier and date"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("No shift report found for the given cashier and date"));
         tenantAccess.requireBranchAccess(userService.getCurrentUser(), report.getBranch());
 
         return ShiftReportMapper.toDTO(report);
@@ -241,7 +243,8 @@ public class ShiftReportServiceImpl implements ShiftReportService {
 
         Branch branch = manager.getBranch();
         if (branch == null) {
-            throw new Exception("The current manager is not assigned to a branch");
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "The current manager is not assigned to a branch");
         }
 
         return shiftReportRepository

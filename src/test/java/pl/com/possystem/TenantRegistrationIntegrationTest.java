@@ -49,6 +49,27 @@ class TenantRegistrationIntegrationTest {
     @MockitoBean private JavaMailSender mailSender;
 
     @Test
+    void signupReturnsStructuredBadRequestForInvalidFields() throws Exception {
+        mockMvc.perform(post("/auth/signup")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "ownerFullName":"Invalid Owner",
+                                  "ownerEmail":"not-an-email",
+                                  "ownerPassword":"short",
+                                  "storeBrand":" "
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Request validation failed"))
+                .andExpect(jsonPath("$.errors.ownerEmail").exists())
+                .andExpect(jsonPath("$.errors.ownerPassword").exists())
+                .andExpect(jsonPath("$.errors.storeBrand").exists());
+        assertEquals(0, userRepository.count());
+        assertEquals(0, storeRepository.count());
+    }
+
+    @Test
     void signupCreatesPendingTenantAndStoreAdminUntilPlatformApproval() throws Exception {
         String response = mockMvc.perform(post("/auth/signup")
                         .contentType(MediaType.APPLICATION_JSON)

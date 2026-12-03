@@ -14,6 +14,7 @@ import pl.com.possystem.entity.Order;
 import pl.com.possystem.entity.Refund;
 import pl.com.possystem.entity.ShiftReport;
 import pl.com.possystem.entity.User;
+import pl.com.possystem.exception.ConflictException;
 import pl.com.possystem.mapper.RefundMapper;
 import pl.com.possystem.payload.dto.RefundDTO;
 import pl.com.possystem.repository.OrderRepository;
@@ -47,7 +48,7 @@ public class RefundServiceImpl  implements RefundService {
     public RefundDTO createRefund(RefundDTO refund) throws Exception {
         User cashier  = userService.getCurrentUser();
 
-        Order order = orderRepository.findById(refund.getOrderId()).orElseThrow(() -> new Exception("Order not found"));
+        Order order = orderRepository.findById(refund.getOrderId()).orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Order not found"));
 
         Branch branch = order.getBranch();
         tenantAccess.requireBranchAccess(cashier, branch);
@@ -71,7 +72,7 @@ public class RefundServiceImpl  implements RefundService {
                             HttpStatus.CONFLICT, "An active shift is required to create a refund"));
             if (activeShift.getBranch() == null
                     || !branch.getId().equals(activeShift.getBranch().getId())) {
-                throw new IllegalStateException("The active shift does not belong to the cashier's branch");
+                throw new ConflictException("The active shift does not belong to the cashier's branch");
             }
         }
 
@@ -146,7 +147,7 @@ public class RefundServiceImpl  implements RefundService {
     @Override
     public List<RefundDTO> getRefundByCashier(Long cashierId) throws Exception {
         User cashier = userRepository.findById(cashierId)
-                .orElseThrow(() -> new Exception("Cashier not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Cashier not found"));
         tenantAccess.requireUserAccess(userService.getCurrentUser(), cashier);
         return refundRepository.findByCashierId(cashierId).stream()
                 .map(RefundMapper::toDTO).collect(Collectors.toList());
@@ -155,7 +156,7 @@ public class RefundServiceImpl  implements RefundService {
     @Override
     public List<RefundDTO> getRefundByShiftReport(Long shiftReportId) throws Exception {
         ShiftReport report = shiftReportRepository.findById(shiftReportId)
-                .orElseThrow(() -> new Exception("Shift report not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Shift report not found"));
         User actor = userService.getCurrentUser();
         tenantAccess.requireBranchAccess(actor, report.getBranch());
         return refundRepository.findByShiftReportId(shiftReportId).stream()
@@ -168,7 +169,7 @@ public class RefundServiceImpl  implements RefundService {
     @Override
     public  List<RefundDTO> getRefundIdByCashierAndDateRange(Long cashierId, LocalDateTime startDate, LocalDateTime endDate) throws Exception {
         User cashier = userRepository.findById(cashierId)
-                .orElseThrow(() -> new Exception("Cashier not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Cashier not found"));
         tenantAccess.requireUserAccess(userService.getCurrentUser(), cashier);
         return refundRepository.findByCashierIdAndCreatedAtBetween(cashierId, startDate, endDate).stream()
                 .map(RefundMapper::toDTO).collect(Collectors.toList());
@@ -177,7 +178,7 @@ public class RefundServiceImpl  implements RefundService {
     @Override
     public List<RefundDTO> getRefundByBranch(Long branchId) throws Exception {
         Branch branch = branchRepository.findById(branchId)
-                .orElseThrow(() -> new Exception("Branch not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Branch not found"));
         User actor = userService.getCurrentUser();
         tenantAccess.requireBranchAccess(actor, branch);
         return refundRepository.findByBranchId(branchId).stream()
@@ -190,7 +191,7 @@ public class RefundServiceImpl  implements RefundService {
     @Override
     public RefundDTO getRefundById(Long refundId) throws Exception {
         Refund refund = refundRepository.findById(refundId)
-                .orElseThrow(() -> new Exception("Refund not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Refund not found"));
         User actor = userService.getCurrentUser();
         tenantAccess.requireBranchAccess(actor, refund.getBranch());
         if (actor.getRole() == UserRole.ROLE_BRANCH_CASHIER
@@ -205,7 +206,7 @@ public class RefundServiceImpl  implements RefundService {
     @Override
     public void deleteRefund(Long refundId) throws Exception {
         Refund refund = refundRepository.findById(refundId)
-                .orElseThrow(() -> new Exception("Refund not found"));
+                .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Refund not found"));
         tenantAccess.requireBranchManagement(userService.getCurrentUser(), refund.getBranch());
         refundRepository.delete(refund);
     }

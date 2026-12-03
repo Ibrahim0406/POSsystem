@@ -19,12 +19,12 @@ public class CustomerContoller {
 
 
     @PostMapping("/create")
-    public ResponseEntity<Customer> create(@RequestBody Customer customer) throws Exception {
+    public ResponseEntity<Customer> create(@jakarta.validation.Valid @RequestBody Customer customer) throws Exception {
             return ResponseEntity.ok(customerService.createCustomer(customer));
     }
 
     @PutMapping("/update/{id}")
-    public ResponseEntity<Customer> update(@PathVariable Long id, @RequestBody Customer customer) throws Exception {
+    public ResponseEntity<Customer> update(@PathVariable Long id, @jakarta.validation.Valid @RequestBody Customer customer) throws Exception {
         return ResponseEntity.ok(customerService.updateCustomer(id, customer));
     }
 

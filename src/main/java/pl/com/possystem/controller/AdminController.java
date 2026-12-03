@@ -39,7 +39,7 @@ public class AdminController {
 
     @PatchMapping("/stores/{id}/status")
     public ResponseEntity<AdminStoreDTO> updateStoreStatus(
-            @PathVariable Long id, @RequestBody StoreStatusUpdateDTO request) throws Exception {
+            @PathVariable Long id, @jakarta.validation.Valid @RequestBody StoreStatusUpdateDTO request) throws Exception {
         return ResponseEntity.ok(adminService.updateStoreStatus(id, request.getStatus()));
     }
 
@@ -54,7 +54,7 @@ public class AdminController {
     }
 
     @PostMapping("/users")
-    public ResponseEntity<AdminUserDTO> createUser(@RequestBody AdminUserCreateDTO request) throws Exception {
+    public ResponseEntity<AdminUserDTO> createUser(@jakarta.validation.Valid @RequestBody AdminUserCreateDTO request) throws Exception {
         return ResponseEntity.status(HttpStatus.CREATED).body(adminService.createUser(request));
     }
 
@@ -65,13 +65,13 @@ public class AdminController {
 
     @PatchMapping("/users/{id}/role")
     public ResponseEntity<AdminUserDTO> updateUserRole(
-            @PathVariable Long id, @RequestBody AdminUserRoleUpdateDTO request) throws Exception {
+            @PathVariable Long id, @jakarta.validation.Valid @RequestBody AdminUserRoleUpdateDTO request) throws Exception {
         return ResponseEntity.ok(adminService.updateUserRole(id, request.getRole()));
     }
 
     @PatchMapping("/users/{id}/status")
     public ResponseEntity<AdminUserDTO> updateUserStatus(
-            @PathVariable Long id, @RequestBody AccountStatusUpdateDTO request) throws Exception {
+            @PathVariable Long id, @jakarta.validation.Valid @RequestBody AccountStatusUpdateDTO request) throws Exception {
         return ResponseEntity.ok(adminService.updateUserStatus(id, request.getStatus()));
     }
 
@@ -83,7 +83,7 @@ public class AdminController {
 
     @PatchMapping("/support-reports/{id}/status")
     public ResponseEntity<SupportReportDTO> updateSupportReportStatus(
-            @PathVariable Long id, @RequestBody SupportReportStatusDTO request) throws Exception {
+            @PathVariable Long id, @jakarta.validation.Valid @RequestBody SupportReportStatusDTO request) throws Exception {
         return ResponseEntity.ok(adminService.updateSupportReportStatus(id, request.getStatus()));
     }
 
@@ -99,7 +99,7 @@ public class AdminController {
 
     @PutMapping("/settings/{key}")
     public ResponseEntity<SystemSettingDTO> updateSetting(
-            @PathVariable String key, @RequestBody SystemSettingUpdateDTO request) throws Exception {
+            @PathVariable String key, @jakarta.validation.Valid @RequestBody SystemSettingUpdateDTO request) throws Exception {
         return ResponseEntity.ok(adminService.updateSetting(key, request.getValue()));
     }
 }

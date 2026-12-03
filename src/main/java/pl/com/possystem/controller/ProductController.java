@@ -27,14 +27,17 @@ public class ProductController {
     private final ProductRepository productRepository;
 
     @PostMapping("/create")
-    public ResponseEntity<ProductDTO> create(@RequestBody ProductDTO productDTO, @RequestHeader ("Authorization") String jwt) throws Exception {
+    public ResponseEntity<ProductDTO> create(
+            @jakarta.validation.Valid @org.springframework.validation.annotation.Validated(
+                    ProductDTO.OnCreate.class) @RequestBody ProductDTO productDTO,
+            @RequestHeader ("Authorization") String jwt) throws Exception {
 
         User user = userService.getUserFromJwt(jwt);
         return ResponseEntity.ok(productService.createProduct(productDTO, user));
     }
 
     @PutMapping("/update/{id}")
-    public ResponseEntity<ProductDTO> update(@PathVariable Long id, @RequestBody ProductDTO
+    public ResponseEntity<ProductDTO> update(@PathVariable Long id, @jakarta.validation.Valid @RequestBody ProductDTO
     productDTO, @RequestHeader ("Authorization") String jwt) throws Exception {
 
         User user = userService.getUserFromJwt(jwt);
