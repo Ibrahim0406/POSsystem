@@ -66,6 +66,8 @@ class TenantIsolationIntegrationTest {
     private String tokenBranchManagerA;
     private String tokenStoreManagerA;
     private String tokenCashierA;
+    private User branchManagerA;
+    private User cashierA;
 
     @BeforeEach
     void setUp() {
@@ -125,14 +127,14 @@ class TenantIsolationIntegrationTest {
         storeManagerA.setStore(storeA);
         storeManagerA = userRepository.saveAndFlush(storeManagerA);
         tokenStoreManagerA = tokenFor(storeManagerA);
-        User branchManagerA = saveUser("branch-manager-a-" + suffix, UserRole.ROLE_BRANCH_MANAGER);
+        branchManagerA = saveUser("branch-manager-a-" + suffix, UserRole.ROLE_BRANCH_MANAGER);
         branchManagerA.setStore(storeA);
         branchManagerA.setBranch(branchA);
         branchManagerA = userRepository.saveAndFlush(branchManagerA);
         branchA.setManager(branchManagerA);
         branchRepository.saveAndFlush(branchA);
         tokenBranchManagerA = tokenFor(branchManagerA);
-        User cashierA = saveUser("cashier-a-" + suffix, UserRole.ROLE_BRANCH_CASHIER);
+        cashierA = saveUser("cashier-a-" + suffix, UserRole.ROLE_BRANCH_CASHIER);
         cashierA.setStore(storeA);
         cashierA.setBranch(branchA);
         cashierA = userRepository.saveAndFlush(cashierA);
@@ -493,6 +495,14 @@ class TenantIsolationIntegrationTest {
         mockMvc.perform(post("/api/shift-reports/start")
                         .header("Authorization", bearer(tokenCashierA)))
                 .andExpect(status().isOk());
+        mockMvc.perform(get("/api/shift-reports/current")
+                        .header("Authorization", bearer(tokenCashierA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashierId").value(cashierA.getId()));
+        mockMvc.perform(get("/api/shift-reports/cashier/{id}", cashierA.getId())
+                        .header("Authorization", bearer(tokenCashierA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].cashierId").value(cashierA.getId()));
         mockMvc.perform(patch("/api/shift-reports/end")
                         .header("Authorization", bearer(tokenCashierA)))
                 .andExpect(status().isOk());
@@ -543,6 +553,70 @@ class TenantIsolationIntegrationTest {
                 .andExpect(status().isForbidden());
         mockMvc.perform(delete("/api/employees/delete/{id}", cashierB.getId())
                         .header("Authorization", bearer(tokenCashierA)))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void branchManagerCanOnlyUseOwnShiftAndSeeCashierShiftsInOwnBranch() throws Exception {
+        mockMvc.perform(post("/api/shift-reports/start")
+                        .header("Authorization", bearer(tokenCashierA)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(patch("/api/shift-reports/end")
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isConflict());
+        org.junit.jupiter.api.Assertions.assertNull(
+                shiftReportRepository.findTopByCashierAndShiftEndIsNullOrderByShiftStartDesc(cashierA)
+                        .orElseThrow().getShiftEnd());
+
+        mockMvc.perform(get("/api/shift-reports/branch/current/active")
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].cashierId")
+                        .value(org.hamcrest.Matchers.contains(cashierA.getId().intValue())));
+
+        mockMvc.perform(post("/api/shift-reports/start")
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashierId").value(branchManagerA.getId()))
+                .andExpect(jsonPath("$.branchId").value(branchA.getId()));
+        mockMvc.perform(post("/api/shift-reports/start")
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isConflict());
+
+        mockMvc.perform(get("/api/shift-reports/current")
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashierId").value(branchManagerA.getId()));
+        mockMvc.perform(get("/api/shift-reports/cashier/{id}", branchManagerA.getId())
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].cashierId").value(branchManagerA.getId()));
+        mockMvc.perform(get("/api/shift-reports/cashier/{id}", cashierA.getId())
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/shift-reports/cashier/{id}", cashierB.getId())
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/shift-reports/end")
+                        .header("Authorization", bearer(tokenBranchManagerA)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.cashierId").value(branchManagerA.getId()));
+        org.junit.jupiter.api.Assertions.assertNull(
+                shiftReportRepository.findTopByCashierAndShiftEndIsNullOrderByShiftStartDesc(cashierA)
+                        .orElseThrow().getShiftEnd());
+    }
+
+    @Test
+    void branchManagerMustHaveAnAssignedBranchToStartAShift() throws Exception {
+        User unassignedManager = saveUser(
+                "unassigned-manager-" + UUID.randomUUID(), UserRole.ROLE_BRANCH_MANAGER);
+        unassignedManager.setStore(storeA);
+        unassignedManager = userRepository.saveAndFlush(unassignedManager);
+
+        mockMvc.perform(post("/api/shift-reports/start")
+                        .header("Authorization", bearer(tokenFor(unassignedManager))))
                 .andExpect(status().isForbidden());
     }
 
