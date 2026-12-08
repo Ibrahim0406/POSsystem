@@ -42,8 +42,9 @@ public class ShiftReportServiceImpl implements ShiftReportService {
     public ShiftReportDTO startShift() throws Exception {
 
         User currentUser = userService.getCurrentUser();
-        if (currentUser.getRole() != UserRole.ROLE_BRANCH_CASHIER) {
-            throw new AccessDeniedException("Only branch cashiers can start a shift");
+        if (currentUser.getRole() != UserRole.ROLE_BRANCH_CASHIER
+                && currentUser.getRole() != UserRole.ROLE_BRANCH_MANAGER) {
+            throw new AccessDeniedException("Only branch employees can start a shift");
         }
         Branch branch = currentUser.getBranch();
         if (branch == null) {
@@ -56,9 +57,12 @@ public class ShiftReportServiceImpl implements ShiftReportService {
         LocalDateTime startOfDay =shiftStart.withHour(0).withMinute(0).withSecond(0);
         LocalDateTime endOfDay = shiftStart.withHour(23).withMinute(59).withSecond(59);
 
-        Optional<ShiftReport> exsisting = shiftReportRepository.findByCashierAndShiftStartBetween(currentUser, startOfDay, endOfDay);
+        Optional<ShiftReport> activeShift = shiftReportRepository
+                .findTopByCashierAndShiftEndIsNullOrderByShiftStartDesc(currentUser);
+        Optional<ShiftReport> existingShiftToday = shiftReportRepository
+                .findByCashierAndShiftStartBetween(currentUser, startOfDay, endOfDay);
 
-        if (exsisting.isPresent()) {
+        if (activeShift.isPresent() || existingShiftToday.isPresent()) {
             throw new ConflictException("Shift already started for today");
         }
 
@@ -78,8 +82,9 @@ public class ShiftReportServiceImpl implements ShiftReportService {
     public ShiftReportDTO endShift(Long shiftReportId, LocalDateTime shiftEnd) throws Exception {
 
         User user = userService.getCurrentUser();
-        if (user.getRole() != UserRole.ROLE_BRANCH_CASHIER) {
-            throw new AccessDeniedException("Only branch cashiers can end their own shift");
+        if (user.getRole() != UserRole.ROLE_BRANCH_CASHIER
+                && user.getRole() != UserRole.ROLE_BRANCH_MANAGER) {
+            throw new AccessDeniedException("Only branch employees can end their own shift");
         }
 
         ShiftReport shiftReport = getActiveShiftForUpdate(user);
@@ -192,9 +197,23 @@ public class ShiftReportServiceImpl implements ShiftReportService {
 
     @Override
     public List<ShiftReportDTO> getShiftReportsByCashierId(Long cashierId) throws Exception {
+        User actor = userService.getCurrentUser();
+        if (actor.getRole() == UserRole.ROLE_BRANCH_MANAGER) {
+            if (!Objects.equals(actor.getId(), cashierId)) {
+                throw new AccessDeniedException("Branch managers can only view their own shift reports");
+            }
+            if (actor.getBranch() == null) {
+                throw new AccessDeniedException("The current manager is not assigned to a branch");
+            }
+            tenantAccess.requireBranchAccess(actor, actor.getBranch());
+            return shiftReportRepository.findByCashierId(actor.getId()).stream()
+                    .map(ShiftReportMapper::toDTO)
+                    .collect(Collectors.toList());
+        }
+
         User cashier = userRepository.findById(cashierId)
                 .orElseThrow(() -> new jakarta.persistence.EntityNotFoundException("Cashier not found"));
-        tenantAccess.requireUserAccess(userService.getCurrentUser(), cashier);
+        tenantAccess.requireUserAccess(actor, cashier);
         List<ShiftReport> shiftReports = shiftReportRepository.findByCashierId(cashierId);
         return shiftReports.stream().map(ShiftReportMapper::toDTO).collect(Collectors.toList());
     }
@@ -246,6 +265,7 @@ public class ShiftReportServiceImpl implements ShiftReportService {
             throw new org.springframework.security.access.AccessDeniedException(
                     "The current manager is not assigned to a branch");
         }
+        tenantAccess.requireBranchAccess(manager, branch);
 
         return shiftReportRepository
                 .findActiveCashierShiftsByBranch(branch.getId(), UserRole.ROLE_BRANCH_CASHIER)
