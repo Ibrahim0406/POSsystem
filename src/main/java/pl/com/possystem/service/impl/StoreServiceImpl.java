@@ -13,6 +13,10 @@ import pl.com.possystem.exception.ConflictException;
 import pl.com.possystem.exception.UserException;
 import pl.com.possystem.mapper.StoreMapper;
 import pl.com.possystem.payload.dto.StoreDTO;
+import pl.com.possystem.payload.dto.StoreContactDTO;
+import pl.com.possystem.payload.dto.StoreContactUpdateRequest;
+import pl.com.possystem.payload.dto.StoreProfileDTO;
+import pl.com.possystem.payload.dto.StoreProfileUpdateRequest;
 import pl.com.possystem.repository.StoreRepository;
 import pl.com.possystem.repository.AdminAuditLogRepository;
 import pl.com.possystem.repository.UserRepository;
@@ -194,5 +198,74 @@ public class StoreServiceImpl implements StoreService {
                 .details("status: " + previousStatus + " -> " + status)
                 .build());
         return StoreMapper.toDTO(updatedStore);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public StoreProfileDTO getCurrentStoreProfile() throws UserException {
+        return toStoreProfile(requireCurrentStoreAdminStore());
+    }
+
+    @Override
+    @Transactional
+    public StoreProfileDTO updateCurrentStoreProfile(StoreProfileUpdateRequest request) throws UserException {
+        Store store = requireCurrentStoreAdminStore();
+        store.setBrand(request.getBrand().trim());
+        if (request.getDescription() != null) {
+            store.setDescription(request.getDescription());
+        }
+        if (request.getStoreType() != null) {
+            store.setStoreType(request.getStoreType());
+        }
+        if (request.getContact() != null) {
+            StoreContact contact = store.getContact() == null ? new StoreContact() : store.getContact();
+            applyContactUpdates(contact, request.getContact());
+            store.setContact(contact);
+        }
+        return toStoreProfile(storeRepository.save(store));
+    }
+
+    private Store requireCurrentStoreAdminStore() throws UserException {
+        User currentUser = userService.getCurrentUser();
+        if (currentUser.getRole() != UserRole.ROLE_STORE_ADMIN) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Only the store administrator can manage its store profile");
+        }
+        Store store = storeRepository.findByStoreAdminId(currentUser.getId());
+        if (store == null) {
+            throw new jakarta.persistence.EntityNotFoundException("Store not found for the current user");
+        }
+        return store;
+    }
+
+    private void applyContactUpdates(StoreContact contact, StoreContactUpdateRequest update) {
+        if (update.getAddress() != null) {
+            contact.setAddress(update.getAddress());
+        }
+        if (update.getPhone() != null) {
+            contact.setPhone(update.getPhone());
+        }
+        if (update.getEmail() != null) {
+            contact.setEmail(update.getEmail());
+        }
+    }
+
+    private StoreProfileDTO toStoreProfile(Store store) {
+        if (store == null) {
+            throw new jakarta.persistence.EntityNotFoundException("Store not found for the current user");
+        }
+        StoreProfileDTO profile = new StoreProfileDTO();
+        profile.setId(store.getId());
+        profile.setBrand(store.getBrand());
+        profile.setDescription(store.getDescription());
+        profile.setStoreType(store.getStoreType());
+        if (store.getContact() != null) {
+            StoreContactDTO contact = new StoreContactDTO();
+            contact.setAddress(store.getContact().getAddress());
+            contact.setPhone(store.getContact().getPhone());
+            contact.setEmail(store.getContact().getEmail());
+            profile.setContact(contact);
+        }
+        return profile;
     }
 }

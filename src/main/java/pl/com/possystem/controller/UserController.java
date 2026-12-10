@@ -7,11 +7,15 @@ import org.springframework.web.bind.annotation.*;
 import pl.com.possystem.entity.User;
 import pl.com.possystem.exception.UserException;
 import pl.com.possystem.mapper.UserMapper;
+import pl.com.possystem.mapper.UserProfileMapper;
+import pl.com.possystem.payload.dto.UserProfileDTO;
+import pl.com.possystem.payload.dto.UserProfileUpdateRequest;
 import pl.com.possystem.payload.dto.UserDTO;
 import pl.com.possystem.service.UserService;
 import pl.com.possystem.service.TenantAccess;
 
 import java.util.Objects;
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/user")
@@ -23,10 +27,14 @@ public class UserController {
 
 
     @GetMapping("profile")
-    public ResponseEntity<UserDTO> getUserProfile(@RequestHeader("Authorization") String jwt) throws UserException {
+    public ResponseEntity<UserProfileDTO> getUserProfile() throws UserException {
+        return ResponseEntity.ok(UserProfileMapper.toDTO(userService.getCurrentUser()));
+    }
 
-        User user = userService.getUserFromJwt(jwt);
-        return ResponseEntity.ok(UserMapper.toDTO(user));
+    @PutMapping("profile")
+    public ResponseEntity<UserProfileDTO> updateUserProfile(
+            @Valid @RequestBody UserProfileUpdateRequest request) throws UserException {
+        return ResponseEntity.ok(UserProfileMapper.toDTO(userService.updateCurrentUserProfile(request)));
     }
 
     @GetMapping("/{id}")

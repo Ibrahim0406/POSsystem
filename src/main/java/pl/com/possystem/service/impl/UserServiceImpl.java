@@ -3,13 +3,16 @@ package pl.com.possystem.service.impl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import pl.com.possystem.config.JWTProvider;
 import pl.com.possystem.entity.User;
 import pl.com.possystem.exception.UserException;
 import pl.com.possystem.repository.UserRepository;
 import pl.com.possystem.service.UserService;
+import pl.com.possystem.payload.dto.UserProfileUpdateRequest;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 
 @Service
@@ -44,6 +47,16 @@ public class UserServiceImpl implements UserService {
         }
 
         return user;
+    }
+
+    @Override
+    @Transactional
+    public User updateCurrentUserProfile(UserProfileUpdateRequest request) throws UserException {
+        User user = getCurrentUser();
+        user.setFullName(request.getFullName().trim());
+        user.setPhone(request.getPhone() == null ? null : request.getPhone().trim());
+        user.setUpdatedAt(LocalDateTime.now());
+        return userRepository.save(user);
     }
 
     @Override
