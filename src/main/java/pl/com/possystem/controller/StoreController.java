@@ -9,6 +9,8 @@ import pl.com.possystem.entity.User;
 import pl.com.possystem.exception.UserException;
 import pl.com.possystem.mapper.StoreMapper;
 import pl.com.possystem.payload.dto.StoreDTO;
+import pl.com.possystem.payload.dto.StoreProfileDTO;
+import pl.com.possystem.payload.dto.StoreProfileUpdateRequest;
 import pl.com.possystem.payload.response.ApiResponse;
 import pl.com.possystem.service.StoreService;
 import pl.com.possystem.service.UserService;
@@ -51,6 +53,17 @@ public class StoreController {
     @GetMapping("/employee")
     public ResponseEntity<StoreDTO> getStoreByEmployee(@RequestHeader ("Authorization") String jwt) throws Exception {
             return ResponseEntity.ok(storeService.getStoreByEmployee());
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<StoreProfileDTO> getCurrentStoreProfile() throws UserException {
+        return ResponseEntity.ok(storeService.getCurrentStoreProfile());
+    }
+
+    @PutMapping("/me")
+    public ResponseEntity<StoreProfileDTO> updateCurrentStoreProfile(
+            @jakarta.validation.Valid @RequestBody StoreProfileUpdateRequest request) throws UserException {
+        return ResponseEntity.ok(storeService.updateCurrentStoreProfile(request));
     }
 
     @PutMapping("/update/{id}")
